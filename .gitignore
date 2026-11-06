@@ -1,0 +1,20 @@
+# Dependensi (sangat besar, jangan dipush)
+node_modules/
+
+# File Rahasia & Kredensial Database
+.env
+.env.local
+*.env
+
+# File Arsip / Compress
+*.zip
+mndashboard_da.zip
+
+# File Konfigurasi Editor / OS Lokal
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Output Build (jika ada)
+dist/
+build/

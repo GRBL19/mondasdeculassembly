@@ -1,0 +1,41 @@
+@font-face {
+  font-family: 'Teknaf';
+  src: url('/fonts/TeknafRegular.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  margin: 0;
+  font-family: 'Teknaf', system-ui, -apple-system, sans-serif;
+  background-color: #F5FAF6;
+  color: #0B2B26;
+  letter-spacing: 0.015em;
+}
+
+/* Custom scrollbar styled with the new palette */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #DAF1DE;
+}
+::-webkit-scrollbar-thumb {
+  background: #8EB69B;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #235347;
+}
+
+/* Global button focus states with palette */
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #235347;
+  outline-offset: 1px;
+}
