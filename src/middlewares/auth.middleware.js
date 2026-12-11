@@ -44,7 +44,7 @@ const authMiddleware = async (req, res, next) => {
       username: user.username,
       nama: user.nama,
       role_id: user.role_id,
-      role: user.role.nama_role // 'Operator', 'Teknisi', 'SPV Produksi', 'QA', 'Admin Sistem'
+      role: user.role.nama_role // 'Operator', 'Teknisi', 'Production Supervisor', 'Admin Sistem'
     };
 
     next();

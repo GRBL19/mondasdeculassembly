@@ -9,21 +9,20 @@ router.use(authMiddleware);
 // GET /api/penanganan/:downtime_id
 router.get(
   '/:downtime_id',
-  authorizeRoles('Operator', 'Teknisi', 'SPV Produksi', 'QA', 'Admin Sistem'),
+  authorizeRoles('Operator', 'Teknisi', 'Production Supervisor', 'SPV Produksi', 'Admin Sistem'),
   penangananController.getPenangananByDowntimeId
 );
 
-// 1. Operator memulai pemeriksaan awal (Tahap 1)
+// Pemeriksaan awal / eskalasi hanya tersedia untuk admin; operator cukup melaporkan.
 router.post(
   '/:downtime_id/pemeriksaan-awal',
-  authorizeRoles('Operator', 'Admin Sistem'),
+  authorizeRoles('Admin Sistem'),
   penangananController.mulaiPemeriksaanAwal
 );
 
-// 2. Operator eskalasi gangguan ke Teknisi (Tahap 2)
 router.post(
   '/:downtime_id/eskalasi',
-  authorizeRoles('Operator', 'Admin Sistem'),
+  authorizeRoles('Admin Sistem'),
   penangananController.eskalasiKeTeknisi
 );
 
@@ -41,12 +40,11 @@ router.post(
   penangananController.selesaikanPerbaikan
 );
 
-// 5. Operator verifikasi pemulihan & tutup gangguan (Tahap 5 - Final)
-router.post(
-  '/:downtime_id/verifikasi-tutup',
-  authorizeRoles('Operator', 'Admin Sistem'),
-  penangananController.verifikasiDanTutup
+// 6. Generic update / patch status penanganan
+router.patch(
+  '/:downtime_id',
+  authorizeRoles('Teknisi', 'Production Supervisor', 'SPV Produksi', 'Admin Sistem'),
+  penangananController.selesaikanPerbaikan
 );
 
 module.exports = router;
-

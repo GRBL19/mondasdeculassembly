@@ -12,6 +12,7 @@ router.get('/kategori', masterController.getKategori);
 router.get('/alarm', masterController.getAlarm);
 
 // Notifikasi User
+router.put('/notifikasi/read-all', masterController.markAllNotifikasiDibaca);
 router.get('/notifikasi', masterController.getNotifikasiUser);
 router.put('/notifikasi/:id/read', masterController.markNotifikasiDibaca);
 

@@ -8,10 +8,10 @@ const authorizeRoles = require('../middlewares/rbac.middleware');
 router.use(authMiddleware);
 
 // GET /api/downtime
-// Dapat diakses oleh semua 5 peran (Operator, Teknisi, SPV Produksi, QA, Admin Sistem)
+// Dapat diakses oleh Operator, Teknisi, Production Supervisor / SPV, dan Admin Sistem
 router.get(
   '/',
-  authorizeRoles('Operator', 'Teknisi', 'SPV Produksi', 'QA', 'Admin Sistem'),
+  authorizeRoles('Operator', 'Teknisi', 'Production Supervisor', 'SPV Produksi', 'Admin Sistem'),
   downtimeController.getAllDowntime
 );
 
@@ -19,7 +19,7 @@ router.get(
 // Detail downtime + panduan awal alarm + status penanganan
 router.get(
   '/:id',
-  authorizeRoles('Operator', 'Teknisi', 'SPV Produksi', 'QA', 'Admin Sistem'),
+  authorizeRoles('Operator', 'Teknisi', 'Production Supervisor', 'SPV Produksi', 'Admin Sistem'),
   downtimeController.getDowntimeById
 );
 
@@ -33,20 +33,25 @@ router.post(
 
 // PUT /api/downtime/:id
 // Update downtime (misal input waktu_selesai atau koreksi data)
-// Diizinkan untuk Operator (saat mesin kembali running), SPV Produksi (koreksi data tidak wajar), dan Admin Sistem
 router.put(
   '/:id',
-  authorizeRoles('Operator', 'SPV Produksi', 'Admin Sistem'),
+  authorizeRoles('Production Supervisor', 'SPV Produksi', 'Admin Sistem'),
+  downtimeController.updateDowntime
+);
+
+// PATCH /api/downtime/:id (alias update)
+router.patch(
+  '/:id',
+  authorizeRoles('Production Supervisor', 'SPV Produksi', 'Admin Sistem'),
   downtimeController.updateDowntime
 );
 
 // DELETE /api/downtime/:id
-// Hapus downtime jika salah input (Hanya SPV Produksi & Admin Sistem)
+// Hapus downtime jika salah input (Hanya Production Supervisor / SPV & Admin Sistem)
 router.delete(
   '/:id',
-  authorizeRoles('SPV Produksi', 'Admin Sistem'),
+  authorizeRoles('Production Supervisor', 'SPV Produksi', 'Admin Sistem'),
   downtimeController.deleteDowntime
 );
 
 module.exports = router;
-

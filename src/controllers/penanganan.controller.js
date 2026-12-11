@@ -3,13 +3,9 @@ const { catatLogAktivitas } = require('../utils/auditLog');
 
 /**
  * Controller Penanganan Gangguan Mesin Husky 7
- * Alur Status Baku (BPMN to-be):
- * [Dilaporkan] -> [Pemeriksaan Awal] -> [Dieskalasi] -> [Perbaikan] -> [Verifikasi] -> [Ditutup]
- * Aturan Ketat:
- * 1. Status hanya maju berurutan.
- * 2. Tiap perpindahan menyimpan timestamp dan aktor pelaku.
- * 3. Status "Ditutup" hanya sah setelah konfirmasi verifikasi pemulihan dari Operator.
- * 4. Penanganan awal > 15 menit otomatis ditandai untuk peringatan eskalasi.
+ * Alur Status Tiket:
+ * [Dilaporkan] -> [Perbaikan] -> [Ditutup]
+ * Tiket ditutup oleh teknisi setelah perbaikan selesai.
  */
 
 const STATUS_ORDER = [
@@ -25,12 +21,6 @@ const STATUS_ORDER = [
 const isValidStatusTransition = (currentStatus, targetStatus) => {
   const currentIndex = STATUS_ORDER.indexOf(currentStatus);
   const targetIndex = STATUS_ORDER.indexOf(targetStatus);
-
-  // Khusus jika Operator berhasil mengatasi saat Pemeriksaan Awal tanpa teknisi:
-  // Dapat langsung lompat ke Ditutup jika teratasi mandiri
-  if (currentStatus === 'Pemeriksaan Awal' && targetStatus === 'Ditutup') {
-    return true;
-  }
 
   // Normalnya harus maju tepat 1 tingkat
   return targetIndex === currentIndex + 1;
@@ -219,10 +209,10 @@ const mulaiPerbaikan = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Data penanganan tidak ditemukan' });
     }
 
-    if (!isValidStatusTransition(penanganan.status, 'Perbaikan')) {
+    if (!['Dilaporkan', 'Dieskalasi'].includes(penanganan.status)) {
       return res.status(400).json({
         success: false,
-        message: `Transisi status tidak valid dari '${penanganan.status}' ke 'Perbaikan'`
+        message: `Perbaikan tidak dapat dimulai dari status '${penanganan.status}'.`
       });
     }
 
@@ -258,7 +248,7 @@ const mulaiPerbaikan = async (req, res) => {
   }
 };
 
-// 5. Teknisi Selesai Perbaikan -> Minta Verifikasi Operator
+// 5. Teknisi menyelesaikan perbaikan dan menutup tiket downtime
 const selesaikanPerbaikan = async (req, res) => {
   try {
     const { downtime_id } = req.params;
@@ -280,36 +270,38 @@ const selesaikanPerbaikan = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Data penanganan tidak ditemukan' });
     }
 
-    if (!isValidStatusTransition(penanganan.status, 'Verifikasi')) {
+    if (penanganan.status !== 'Perbaikan') {
       return res.status(400).json({
         success: false,
-        message: `Transisi status tidak valid dari '${penanganan.status}' ke 'Verifikasi'`
+        message: `Perbaikan hanya dapat diselesaikan dari status 'Perbaikan'. Status saat ini: '${penanganan.status}'.`
       });
     }
 
     const waktuSelesaiPerbaikan = new Date();
+    const durasiDowntimeMenit = Math.round(
+      (waktuSelesaiPerbaikan.getTime() - penanganan.downtime.waktu_mulai.getTime()) / (1000 * 60)
+    );
 
     const updated = await prisma.$transaction(async (tx) => {
       const p = await tx.penanganan.update({
         where: { id: penanganan.id },
         data: {
-          status: 'Verifikasi',
+          status: 'Ditutup',
           waktu_perbaikan_selesai: waktuSelesaiPerbaikan,
+          waktu_ditutup: waktuSelesaiPerbaikan,
           tindakan
         }
       });
 
-      // Beri notifikasi ke Operator pencatat downtime untuk verifikasi mesin
-      await tx.notifikasi.create({
+      const downtime = await tx.downtime.update({
+        where: { id: penanganan.downtime_id },
         data: {
-          downtime_id: penanganan.downtime_id,
-          penerima_id: penanganan.downtime.pencatat_id,
-          pesan: `Perbaikan selesai oleh teknisi. Silakan verifikasi dan konfirmasi mesin pulih untuk menutup downtime #${penanganan.downtime_id}`,
-          waktu_kirim: waktuSelesaiPerbaikan
+          waktu_selesai: waktuSelesaiPerbaikan,
+          durasi_menit: durasiDowntimeMenit
         }
       });
 
-      return p;
+      return { penanganan: p, downtime };
     });
 
     await catatLogAktivitas({
@@ -318,103 +310,16 @@ const selesaikanPerbaikan = async (req, res) => {
       aksi: 'SELESAI_PERBAIKAN',
       nilaiLama: penanganan,
       nilaiBaru: updated,
-      keterangan: `Teknisi menyelesaikan perbaikan, menunggu verifikasi operator`
+      keterangan: `Teknisi menyelesaikan perbaikan dan menutup downtime #${downtime_id}`
     });
 
     return res.status(200).json({
       success: true,
-      message: 'Perbaikan selesai dicatat. Menunggu verifikasi pemulihan oleh operator',
+      message: 'Perbaikan selesai dan tiket downtime ditutup oleh teknisi',
       data: updated
     });
   } catch (error) {
     console.error('Error selesaikan perbaikan:', error);
-    return res.status(500).json({ success: false, message: error.message });
-  }
-};
-
-// 6. Operator Melakukan Verifikasi & Menutup Gangguan (Konfirmasi Mesin Pulih)
-const verifikasiDanTutup = async (req, res) => {
-  try {
-    const { downtime_id } = req.params;
-    const { status_verifikasi = 'OK', catatan } = req.body; // 'OK' atau 'Belum Pulih'
-
-    const penanganan = await prisma.penanganan.findUnique({
-      where: { downtime_id: parseInt(downtime_id) },
-      include: { downtime: true }
-    });
-
-    if (!penanganan) {
-      return res.status(404).json({ success: false, message: 'Data penanganan tidak ditemukan' });
-    }
-
-    // Hanya boleh ditutup jika saat ini status 'Verifikasi' atau 'Pemeriksaan Awal' (jika selesai mandiri)
-    if (!['Verifikasi', 'Pemeriksaan Awal'].includes(penanganan.status)) {
-      return res.status(400).json({
-        success: false,
-        message: `Downtime tidak dapat ditutup dari status '${penanganan.status}'. Harus melalui verifikasi operator.`
-      });
-    }
-
-    // Jika operator menyatakan mesin belum pulih saat dicek
-    if (status_verifikasi !== 'OK') {
-      const rollback = await prisma.penanganan.update({
-        where: { id: penanganan.id },
-        data: {
-          status: 'Perbaikan',
-          catatan_operator: `Verifikasi gagal: ${catatan || 'Mesin belum bekerja normal, perbaikan perlu dilanjutkan'}`
-        }
-      });
-      return res.status(200).json({
-        success: true,
-        message: 'Mesin dilaporkan belum pulih. Status dikembalikan ke Perbaikan untuk ditindaklanjuti teknisi.',
-        data: rollback
-      });
-    }
-
-    const waktuTutup = new Date();
-    const waktuMulai = penanganan.downtime.waktu_mulai;
-    const durasiTotalMenit = Math.round((waktuTutup.getTime() - waktuMulai.getTime()) / (1000 * 60));
-
-    const result = await prisma.$transaction(async (tx) => {
-      // 1. Update penanganan -> Ditutup
-      const p = await tx.penanganan.update({
-        where: { id: penanganan.id },
-        data: {
-          status: 'Ditutup',
-          waktu_verifikasi: waktuTutup,
-          waktu_ditutup: waktuTutup,
-          catatan_operator: catatan || 'Mesin diverifikasi pulih & berjalan normal'
-        }
-      });
-
-      // 2. Update downtime -> Set waktu_selesai & durasi_menit jika belum terisi
-      const d = await tx.downtime.update({
-        where: { id: penanganan.downtime_id },
-        data: {
-          waktu_selesai: waktuTutup,
-          durasi_menit: durasiTotalMenit
-        }
-      });
-
-      return { p, d };
-    });
-
-    await catatLogAktivitas({
-      userId: req.user.id,
-      entitas: 'Penanganan',
-      aksi: 'TUTUP_GANGGUAN',
-      nilaiLama: penanganan,
-      nilaiBaru: result,
-      keterangan: `Operator memverifikasi dan menutup gangguan #${downtime_id}. Durasi total: ${durasiTotalMenit} menit`
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: `Gangguan berhasil ditutup dan mesin kembali beroperasi normal. Durasi total: ${durasiTotalMenit} menit.`,
-      data: result
-    });
-  } catch (error) {
-    console.error('Error verifikasi dan tutup:', error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -424,7 +329,6 @@ module.exports = {
   mulaiPemeriksaanAwal,
   eskalasiKeTeknisi,
   mulaiPerbaikan,
-  selesaikanPerbaikan,
-  verifikasiDanTutup
+  selesaikanPerbaikan
 };
 

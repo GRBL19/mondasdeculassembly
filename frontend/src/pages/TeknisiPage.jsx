@@ -1,776 +1,518 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api/client';
+import { sanitizeAlarmText } from '../utils/alarmDisplay';
+import TeknisiPMPage from './TeknisiPMPage';
 import {
-  Wrench,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
-  Play,
-  CheckSquare,
-  Calendar,
-  Layers,
-  ArrowRight,
-  Send,
-  AlertCircle,
-  FileText,
-  RotateCcw,
-  User,
-  ShieldCheck,
-  Flame,
+  History,
   Check,
-  X
+  X,
+  RefreshCw,
+  Search,
+  Camera
 } from 'lucide-react';
 
 const TeknisiPage = () => {
-  const [activeTab, setActiveTab] = useState('kanban');
+  const [searchParams] = useSearchParams();
+  const currentTab = searchParams.get('tab') || 'reports';
+
   const [tickets, setTickets] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState('kanban');
 
+  // Ticket selected in the diagnosis and repair form
   const [selectedTicket, setSelectedTicket] = useState(null);
-  const [isActionModalOpen, setIsActionModalOpen] = useState(false);
-  const [tindakanForm, setTindakanForm] = useState({
-    waktu_mulai_perbaikan: new Date().toISOString().slice(0, 16),
-    komponen_ditangani: 'Sensor Mold Part Detection',
-    tindakan: '',
-    penggantian_part: false,
-    nama_part_baru: ''
-  });
 
-  const [pmSchedules, setPmSchedules] = useState([
-    {
-      id: 1,
-      komponen: 'Sensor Mold Part Detection & Alignment',
-      interval_hari: 7,
-      tanggal_rencana: '2026-11-05',
-      status: 'Terjadwal',
-      keterangan: 'Pembersihan mendalam lensa optik & kalibrasi threshold bracket'
-    },
-    {
-      id: 2,
-      komponen: 'Kabel & Konektor Sensor Ejector/Mold',
-      interval_hari: 14,
-      tanggal_rencana: '2026-11-10',
-      status: 'Terjadwal',
-      keterangan: 'Pemeriksaan tahanan isolasi & kontinuitas kabel fleksibel robot'
-    },
-    {
-      id: 3,
-      komponen: 'Sirkuit Pendingin & Chiller Hidrolik Mesin',
-      interval_hari: 14,
-      tanggal_rencana: '2026-11-03',
-      status: 'Mendekati Jadwal',
-      keterangan: 'Pembersihan filter oli hidrolik & pengecekan valve pendingin'
-    },
-    {
-      id: 4,
-      komponen: 'Proximity Sensor & Clamping Positioner',
-      interval_hari: 30,
-      tanggal_rencana: '2026-11-20',
-      status: 'Terjadwal',
-      keterangan: 'Pengecekan batas clamping dan sensor pergerakan mold'
-    }
-  ]);
-  const [pmModalOpen, setPmModalOpen] = useState(false);
-  const [selectedPm, setSelectedPm] = useState(null);
-  const [pmRealisasiForm, setPmRealisasiForm] = useState({
-    tanggal_realisasi: new Date().toISOString().slice(0, 10),
-    hasil: 'Baik & Kalibrasi OK',
-    tindak_lanjut: ''
+  // State Form Diagnosis & Repair
+  const [diagnosisForm, setDiagnosisForm] = useState({
+    hasil_diagnosis: '',
+    root_cause: '',
+    tindakan_perbaikan: '',
+    foto_name: ''
   });
+  const [startingRepair, setStartingRepair] = useState(false);
+  const [savingDiagnosis, setSavingDiagnosis] = useState(false);
 
-  const [alertBanner, setAlertBanner] = useState({ show: false, type: '', message: '' });
+  const [searchHistory, setSearchHistory] = useState('');
 
   const fetchTickets = async () => {
     try {
-      const res = await api.get('/downtime');
+      const res = await api.get('/downtime?limit=50');
       if (res.data?.success) {
         setTickets(res.data.data);
       }
     } catch (err) {
-      console.error('Error fetching technician tickets:', err);
-    } finally {
-      setLoading(false);
+      console.error('Error fetching tickets:', err);
     }
   };
 
   useEffect(() => {
     fetchTickets();
-    const interval = setInterval(fetchTickets, 10000);
-    return () => clearInterval(interval);
   }, []);
 
-  const ticketsDilaporkan = tickets.filter(t =>
-    t.penanganan && ['Dilaporkan', 'Pemeriksaan Awal', 'Dieskalasi'].includes(t.penanganan.status)
-  );
+  useEffect(() => {
+    if (currentTab !== 'repair') return undefined;
+    const intervalId = setInterval(fetchTickets, 15000);
+    return () => clearInterval(intervalId);
+  }, [currentTab]);
 
-  const ticketsPerbaikan = tickets.filter(t =>
-    t.penanganan && t.penanganan.status === 'Perbaikan'
+  const repairableTickets = tickets.filter(t =>
+    !t.waktu_selesai && ['Dilaporkan', 'Dieskalasi', 'Perbaikan'].includes(t.penanganan?.status)
   );
-
-  const ticketsVerifikasi = tickets.filter(t =>
-    t.penanganan && t.penanganan.status === 'Verifikasi'
+  const completedTickets = tickets.filter(t =>
+    Boolean(t.waktu_selesai) || ['Verifikasi', 'Ditutup'].includes(t.penanganan?.status)
   );
+  const historySearch = searchHistory.trim().toLowerCase();
+  const visibleHistoryTickets = completedTickets
+    .filter(t => !historySearch || [
+      t.id,
+      t.varian?.nama_varian,
+      t.penyebab,
+      t.penanganan?.tindakan
+    ].some(value => String(value || '').toLowerCase().includes(historySearch)))
+    .slice(0, 15);
 
-  const handleMulaiPerbaikan = async (ticket) => {
-    try {
-      await api.post(`/penanganan/${ticket.id}/mulai-perbaikan`);
-      setAlertBanner({
-        show: true,
-        type: 'success',
-        message: `Status perbaikan dimulai untuk tiket downtime #${ticket.id}. Silakan catat tindakan teknis.`
-      });
-      fetchTickets();
-      setSelectedTicket(ticket);
-      setIsActionModalOpen(true);
-    } catch (err) {
-      setAlertBanner({
-        show: true,
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal memulai perbaikan'
-      });
+  const handleSelectTicket = (ticket) => {
+    setSelectedTicket(ticket);
+    setDiagnosisForm({
+      hasil_diagnosis: ticket.penanganan?.tindakan || '',
+      root_cause: ticket.penyebab || 'Keausan lensa optik sensor mold akibat uap oli dan serbuk resin',
+      tindakan_perbaikan: 'Pembersihan kaca sensor dengan larutan IPA & realignment emiter',
+      foto_name: ''
+    });
+    if (['Dilaporkan', 'Dieskalasi'].includes(ticket.penanganan?.status)) {
+      handleStartRepair(ticket);
     }
   };
 
-  const handleSubmitTindakan = async (e) => {
+  const handleStartRepair = async (ticket) => {
+    if (!ticket) return;
+    setStartingRepair(true);
+
+    try {
+      const res = await api.post(`/penanganan/${ticket.id}/mulai-perbaikan`);
+      if (!res.data?.success || !res.data.data) {
+        throw new Error(res.data?.message || 'Gagal memulai perbaikan');
+      }
+
+      setSelectedTicket(currentTicket => currentTicket?.id === ticket.id ? {
+        ...currentTicket,
+        penanganan: { ...currentTicket.penanganan, ...res.data.data }
+      } : currentTicket);
+      setTickets(currentTickets => currentTickets.map(ticket =>
+        ticket.id === res.data.data.downtime_id
+          ? { ...ticket, penanganan: { ...ticket.penanganan, ...res.data.data } }
+          : ticket
+      ));
+    } catch (err) {
+      setSelectedTicket(currentTicket => currentTicket?.id === ticket.id ? null : currentTicket);
+      alert('Gagal memulai perbaikan: ' + (err.response?.data?.message || err.message));
+    } finally {
+      setStartingRepair(false);
+    }
+  };
+
+  const handleSaveDiagnosis = async (e) => {
     e.preventDefault();
     if (!selectedTicket) return;
-
-    if (!tindakanForm.tindakan.trim()) {
-      setAlertBanner({
-        show: true,
-        type: 'error',
-        message: 'Tindakan perbaikan yang dilakukan wajib dicatat'
-      });
+    if (selectedTicket.penanganan?.status !== 'Perbaikan') {
+      alert('Tiket sedang disiapkan untuk perbaikan. Coba lagi sebentar.');
       return;
     }
+    setSavingDiagnosis(true);
 
     try {
-      const payloadTindakan = `${tindakanForm.tindakan} [Komponen: ${tindakanForm.komponen_ditangani}${tindakanForm.penggantian_part ? ` - Penggantian Part: ${tindakanForm.nama_part_baru}` : ''}]`;
+      const tindakan = [
+        `Diagnosis: ${diagnosisForm.hasil_diagnosis}`,
+        `Root Cause: ${diagnosisForm.root_cause}`,
+        `Tindakan: ${diagnosisForm.tindakan_perbaikan}`
+      ].join('\n');
 
-      await api.post(`/penanganan/${selectedTicket.id}/selesai-perbaikan`, {
-        tindakan: payloadTindakan
-      });
+      await api.post(`/penanganan/${selectedTicket.id}/selesai-perbaikan`, { tindakan });
 
-      setAlertBanner({
-        show: true,
-        type: 'success',
-        message: `Tindakan perbaikan tersimpan! Tiket #${selectedTicket.id} diajukan ke Operator untuk verifikasi pemulihan.`
-      });
-
-      setIsActionModalOpen(false);
-      setTindakanForm({
-        waktu_mulai_perbaikan: new Date().toISOString().slice(0, 16),
-        komponen_ditangani: 'Sensor Mold Part Detection',
-        tindakan: '',
-        penggantian_part: false,
-        nama_part_baru: ''
-      });
-      fetchTickets();
+      setSelectedTicket(null);
+      await fetchTickets();
+      alert('Perbaikan selesai. Tiket ditutup dan downtime berakhir.');
     } catch (err) {
-      setAlertBanner({
-        show: true,
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal menyimpan perbaikan'
-      });
+      alert('Gagal menyimpan: ' + (err.response?.data?.message || err.message));
+    } finally {
+      setSavingDiagnosis(false);
     }
-  };
-
-  const handleSaveRealisasiPM = (e) => {
-    e.preventDefault();
-    if (!selectedPm) return;
-
-    setPmSchedules(prev => prev.map(p =>
-      p.id === selectedPm.id ? { ...p, status: 'Selesai Direalisasikan' } : p
-    ));
-
-    setAlertBanner({
-      show: true,
-      type: 'success',
-      message: `Realisasi PM untuk komponen "${selectedPm.komponen}" berhasil dicatat!`
-    });
-
-    setPmModalOpen(false);
-    setSelectedPm(null);
   };
 
   return (
     <div className="space-y-6 font-sans">
-      {/* ---------------- HEADER BAR ---------------- */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-5 rounded-3xl border border-husky-100 shadow-sm">
-        <div>
-          <div className="flex items-center space-x-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-husky-700 animate-pulse"></span>
-            <h2 className="text-lg font-bold text-husky-950 tracking-tight">Halaman Kerja Teknisi Maintenance</h2>
-          </div>
-          <p className="text-xs text-husky-800/70 mt-0.5">
-            Manajemen Tiket Gangguan Mesin Husky 7 & Realisasi Preventive Maintenance (PM)
-          </p>
-        </div>
-
-        {/* Tab Switcher */}
-        <div className="flex items-center space-x-2 bg-husky-50 p-1 rounded-2xl border border-husky-100">
-          <button
-            onClick={() => setActiveTab('kanban')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 ${
-              activeTab === 'kanban'
-                ? 'bg-husky-700 text-white shadow-sm'
-                : 'text-husky-900 hover:bg-husky-100'
-            }`}
-          >
-            <Layers size={14} />
-            <span>Tiket Gangguan ({ticketsDilaporkan.length + ticketsPerbaikan.length})</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('pm')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 ${
-              activeTab === 'pm'
-                ? 'bg-husky-700 text-white shadow-sm'
-                : 'text-husky-900 hover:bg-husky-100'
-            }`}
-          >
-            <Calendar size={14} />
-            <span>Jadwal PM Sensor</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Notification Banner */}
-      {alertBanner.show && (
-        <div className={`p-4 rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm animate-in fade-in ${
-          alertBanner.type === 'success'
-            ? 'bg-husky-100 text-husky-950 border border-husky-300'
-            : 'bg-red-50 text-red-800 border border-red-200'
-        }`}>
-          <div className="flex items-center space-x-2">
-            {alertBanner.type === 'success' ? <CheckCircle2 size={18} className="text-husky-700" /> : <AlertTriangle size={18} />}
-            <span>{alertBanner.message}</span>
-          </div>
-          <button
-            onClick={() => setAlertBanner({ ...alertBanner, show: false })}
-            className="text-xs font-bold underline hover:opacity-75"
-          >
-            Tutup
-          </button>
-        </div>
-      )}
-
-      {/* ---------------- TAB 1: KANBAN BOARD ---------------- */}
-      {activeTab === 'kanban' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-husky-900">
-              Alur BPMN 2.0: Dieskalasi ➔ Perbaikan Teknisi ➔ Verifikasi Pemulihan Operator
-            </span>
+      {/* ============================================================== */}
+      {/* 1. DOWNTIME REPORTS */}
+      {/* ============================================================== */}
+      {currentTab === 'reports' && (
+        <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-neutral-200 flex items-center justify-between gap-3">
+            <h3 className="text-base sm:text-sm font-bold text-neutral-900">Daftar Laporan Gangguan Masuk dari Operator</h3>
             <button
-              onClick={() => setViewMode(viewMode === 'kanban' ? 'table' : 'kanban')}
-              className="px-3 py-1.5 bg-white border border-husky-100 rounded-xl text-husky-900 hover:bg-husky-50 font-bold transition"
+              type="button"
+              onClick={fetchTickets}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-neutral-500 hover:text-neutral-900 rounded-xl hover:bg-neutral-100 transition shrink-0"
+              title="Refresh Laporan"
+              aria-label="Refresh Laporan"
             >
-              Mode: {viewMode === 'kanban' ? 'Tabel' : 'Kanban'}
+              <RefreshCw size={18} />
             </button>
           </div>
 
-          {viewMode === 'kanban' ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {/* KOLOM 1: DIESKALASI */}
-              <div className="bg-husky-50/70 rounded-3xl p-4 border border-husky-100 flex flex-col">
-                <div className="flex items-center justify-between pb-3 mb-3 border-b border-husky-200">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-500"></span>
-                    <h3 className="text-xs font-bold text-husky-950 uppercase tracking-wider">
-                      1. Dieskalasi ({ticketsDilaporkan.length})
-                    </h3>
-                  </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800">
-                    Menunggu Teknisi
-                  </span>
-                </div>
-
-                <div className="space-y-3 flex-1 overflow-y-auto max-h-[580px] pr-1">
-                  {ticketsDilaporkan.length === 0 ? (
-                    <div className="text-center py-12 text-slate-400 text-xs">
-                      <CheckCircle2 size={30} className="mx-auto mb-2 text-husky-300" />
-                      <span>Tidak ada gangguan dalam antrian eskalasi</span>
-                    </div>
-                  ) : (
-                    ticketsDilaporkan.map((t) => (
-                      <div
-                        key={t.id}
-                        className="bg-white p-4 rounded-2xl border border-husky-100 shadow-sm hover:shadow transition space-y-3"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-mono font-bold text-husky-700">ID #{t.id}</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
-                            {t.penanganan?.status || 'Dilaporkan'}
-                          </span>
-                        </div>
-
-                        <div>
-                          <h4 className="text-xs font-bold text-husky-950 leading-tight">
-                            {t.alarm?.nama_alarm || t.penyebab || 'Gangguan Mesin'}
-                          </h4>
-                          <p className="text-[11px] text-husky-800/70 mt-1">
-                            Varian: <span className="font-semibold text-husky-950">{t.varian?.nama_varian || 'General'}</span>
-                          </p>
-                        </div>
-
-                        {t.penanganan?.catatan_operator && (
-                          <div className="p-2 bg-husky-50 rounded-xl text-[11px] text-husky-900 border border-husky-100">
-                            <span className="font-bold text-husky-950 block">Operator:</span>
-                            {t.penanganan.catatan_operator}
-                          </div>
-                        )}
-
-                        <div className="pt-2 border-t border-husky-50 flex items-center justify-between">
-                          <span className="text-[10px] font-mono text-husky-700/70">
-                            {new Date(t.waktu_mulai).toLocaleTimeString('id-ID')} WIB
-                          </span>
-                          <button
-                            onClick={() => handleMulaiPerbaikan(t)}
-                            className="px-3 py-1.5 bg-husky-700 hover:bg-husky-800 text-white font-bold text-xs rounded-xl transition inline-flex items-center space-x-1"
-                          >
-                            <Play size={13} />
-                            <span>Mulai Perbaikan</span>
-                          </button>
-                        </div>
+          {/* Mobile Stacked Cards */}
+          <div className="md:hidden divide-y divide-neutral-100">
+            {tickets.slice(0, 20).map((t) => {
+              const isComplete = Boolean(t.waktu_selesai) ||
+                ['Verifikasi', 'Ditutup'].includes(t.penanganan?.status);
+              const status = isComplete ? 'Selesai' : 'Dalam Perbaikan';
+              return (
+                <div key={t.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-extrabold text-[#e71b40]">#{t.id}</span>
+                        <span className="text-xs font-semibold text-neutral-500">
+                          {new Date(t.waktu_mulai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB · Shift 1
+                        </span>
                       </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* KOLOM 2: PERBAIKAN BERJALAN */}
-              <div className="bg-husky-50/70 rounded-3xl p-4 border border-husky-100 flex flex-col">
-                <div className="flex items-center justify-between pb-3 mb-3 border-b border-husky-200">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                    <h3 className="text-xs font-bold text-husky-950 uppercase tracking-wider">
-                      2. Perbaikan Berjalan ({ticketsPerbaikan.length})
-                    </h3>
-                  </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                    Proses Teknisi
-                  </span>
-                </div>
-
-                <div className="space-y-3 flex-1 overflow-y-auto max-h-[580px] pr-1">
-                  {ticketsPerbaikan.length === 0 ? (
-                    <div className="text-center py-12 text-slate-400 text-xs">
-                      <Clock size={30} className="mx-auto mb-2 text-husky-300" />
-                      <span>Tidak ada perbaikan yang sedang berjalan</span>
+                      <h4 className="text-sm font-bold text-neutral-900 mt-0.5">
+                        {t.varian?.nama_varian || '17.0 GR Clear'}
+                      </h4>
                     </div>
-                  ) : (
-                    ticketsPerbaikan.map((t) => (
-                      <div
-                        key={t.id}
-                        className="bg-white p-4 rounded-2xl border border-husky-300 shadow-sm space-y-3"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-mono font-bold text-husky-700">ID #{t.id}</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                            Sedang Dikerjakan
-                          </span>
-                        </div>
-
-                        <div>
-                          <h4 className="text-xs font-bold text-husky-950 leading-tight">
-                            {t.alarm?.nama_alarm || t.penyebab}
-                          </h4>
-                          <p className="text-[11px] text-husky-800/70 mt-0.5">
-                            Teknisi: <span className="font-semibold text-husky-950">{t.penanganan?.teknisi?.nama || 'Saya'}</span>
-                          </p>
-                        </div>
-
-                        <div className="pt-2 border-t border-husky-50 flex items-center justify-between">
-                          <span className="text-[10px] text-amber-700 font-semibold flex items-center gap-1">
-                            <Clock size={12} /> Sedang Ditangani
-                          </span>
-                          <button
-                            onClick={() => {
-                              setSelectedTicket(t);
-                              setIsActionModalOpen(true);
-                            }}
-                            className="px-3 py-1.5 bg-husky-700 hover:bg-husky-800 text-white font-bold text-xs rounded-xl transition inline-flex items-center space-x-1"
-                          >
-                            <CheckSquare size={13} />
-                            <span>Catat Tindakan</span>
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* KOLOM 3: VERIFIKASI */}
-              <div className="bg-husky-50/70 rounded-3xl p-4 border border-husky-100 flex flex-col">
-                <div className="flex items-center justify-between pb-3 mb-3 border-b border-husky-200">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-husky-700"></span>
-                    <h3 className="text-xs font-bold text-husky-950 uppercase tracking-wider">
-                      3. Verifikasi ({ticketsVerifikasi.length})
-                    </h3>
+                    <span className={`px-2.5 py-1 rounded-full text-xs font-bold border shrink-0 ${
+                      isComplete
+                        ? 'bg-[#83fd80] text-black border-[#83fd80]'
+                        : 'bg-neutral-100 text-neutral-800 border-neutral-200'
+                    }`}>
+                      {isComplete && <Check size={12} className="inline mr-1" />}
+                      {status}
+                    </span>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-husky-100 text-husky-900 border border-husky-300">
-                    Menunggu Operator
-                  </span>
+
+                  <p className="text-sm text-neutral-800 bg-[#fdfdff] p-2.5 rounded-xl border border-neutral-200">
+                    {sanitizeAlarmText(t.penyebab || 'Alarm mold sensor not clear')}
+                  </p>
+
+                  <div>
+                    <span className="inline-block bg-neutral-100 px-2.5 py-1 rounded-lg text-xs font-bold text-neutral-800">
+                      {t.kategori?.nama || 'Sensor Mold'}
+                    </span>
+                  </div>
                 </div>
+              );
+            })}
+          </div>
 
-                <div className="space-y-3 flex-1 overflow-y-auto max-h-[580px] pr-1">
-                  {ticketsVerifikasi.length === 0 ? (
-                    <div className="text-center py-12 text-slate-400 text-xs">
-                      <ShieldCheck size={30} className="mx-auto mb-2 text-husky-300" />
-                      <span>Belum ada tiket yang menunggu verifikasi operator</span>
-                    </div>
-                  ) : (
-                    ticketsVerifikasi.map((t) => (
-                      <div
-                        key={t.id}
-                        className="bg-white p-4 rounded-2xl border border-husky-100 shadow-sm space-y-3"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-mono font-bold text-husky-700">ID #{t.id}</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-husky-100 text-husky-950 border border-husky-300">
-                            Perbaikan Selesai
-                          </span>
-                        </div>
-
-                        <div>
-                          <h4 className="text-xs font-bold text-husky-950 leading-tight">
-                            {t.alarm?.nama_alarm || t.penyebab}
-                          </h4>
-                          <p className="text-[11px] text-husky-800/80 mt-1">
-                            Tindakan: <span className="italic">{t.penanganan?.tindakan}</span>
-                          </p>
-                        </div>
-
-                        <div className="p-2.5 bg-husky-50 rounded-xl text-[11px] text-husky-900 flex items-center space-x-1.5 border border-husky-100">
-                          <CheckCircle2 size={15} className="shrink-0 text-husky-700" />
-                          <span>Notifikasi telah terkirim ke Operator pencatat.</span>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-white rounded-3xl shadow-sm border border-husky-100 overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-husky-50 text-husky-950 uppercase font-bold border-b border-husky-100">
-                  <tr>
-                    <th className="p-3">ID</th>
-                    <th className="p-3">Waktu Masuk</th>
-                    <th className="p-3">Varian</th>
-                    <th className="p-3">Alarm / Gejala</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">Tindakan Teknisi</th>
-                    <th className="p-3 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-husky-50">
-                  {tickets.map((t) => (
-                    <tr key={t.id} className="hover:bg-husky-50">
-                      <td className="p-3 font-bold text-husky-950 font-mono">#{t.id}</td>
-                      <td className="p-3 text-husky-800/70 font-mono">
-                        {new Date(t.waktu_mulai).toLocaleString('id-ID')}
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-neutral-50 border-b border-neutral-200 text-neutral-600 uppercase tracking-wider font-bold">
+                <tr>
+                  <th className="py-3 px-4">Downtime ID</th>
+                  <th className="py-3 px-4">Product Variant</th>
+                  <th className="py-3 px-4">Shift</th>
+                  <th className="py-3 px-4">Downtime Start</th>
+                  <th className="py-3 px-4">Problem Category</th>
+                  <th className="py-3 px-4">Problem Description</th>
+                  <th className="py-3 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100">
+                {tickets.slice(0, 20).map((t) => {
+                    const isComplete = Boolean(t.waktu_selesai) ||
+                      ['Verifikasi', 'Ditutup'].includes(t.penanganan?.status);
+                    const status = isComplete ? 'Selesai' : 'Dalam Perbaikan';
+                  return (
+                    <tr key={t.id} className="hover:bg-neutral-50 transition">
+                      <td className="py-3.5 px-4 font-extrabold text-[#e71b40]">
+                        #{t.id}
                       </td>
-                      <td className="p-3 font-medium text-husky-950">{t.varian?.nama_varian || '-'}</td>
-                      <td className="p-3 text-husky-900">{t.alarm?.nama_alarm || t.penyebab}</td>
-                      <td className="p-3">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-husky-100 text-husky-950 border border-husky-300">
-                          {t.penanganan?.status || 'Dilaporkan'}
+                      <td className="py-3.5 px-4 font-bold text-neutral-900">
+                        {t.varian?.nama_varian || '17.0 GR Clear'}
+                      </td>
+                      <td className="py-3.5 px-4 font-semibold text-neutral-700">
+                        Shift 1
+                      </td>
+                      <td className="py-3.5 px-4 text-neutral-600 whitespace-nowrap">
+                        {new Date(t.waktu_mulai).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
+                      </td>
+                      <td className="py-3.5 px-4 text-neutral-700">
+                        <span className="bg-neutral-100 px-2 py-0.5 rounded text-[10px] font-bold text-neutral-800">
+                          {t.kategori?.nama || 'Sensor Mold'}
                         </span>
                       </td>
-                      <td className="p-3 text-husky-800/80 max-w-xs truncate">{t.penanganan?.tindakan || '-'}</td>
-                      <td className="p-3 text-right">
-                        {t.penanganan?.status === 'Dieskalasi' && (
-                          <button
-                            onClick={() => handleMulaiPerbaikan(t)}
-                            className="px-2.5 py-1 bg-husky-700 text-white rounded-lg text-xs font-bold"
-                          >
-                            Mulai
-                          </button>
-                        )}
-                        {t.penanganan?.status === 'Perbaikan' && (
-                          <button
-                            onClick={() => {
-                              setSelectedTicket(t);
-                              setIsActionModalOpen(true);
-                            }}
-                            className="px-2.5 py-1 bg-husky-700 text-white rounded-lg text-xs font-bold"
-                          >
-                            Catat Tindakan
-                          </button>
-                        )}
+                      <td className="py-3.5 px-4 text-neutral-800 max-w-xs truncate">
+                        {sanitizeAlarmText(t.penyebab || 'Alarm mold sensor not clear')}
                       </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ---------------- TAB 2: JADWAL PM ---------------- */}
-      {activeTab === 'pm' && (
-        <div className="space-y-5">
-          <div className="bg-white rounded-3xl shadow-sm border border-husky-100 p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-husky-100 gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-husky-950 uppercase tracking-wider flex items-center gap-2">
-                  <Calendar size={18} className="text-husky-700" />
-                  Jadwal Preventive Maintenance (PM) Sensor Mold Husky 7
-                </h3>
-                <p className="text-xs text-husky-800/70">
-                  Standar EN 13306 & Operations Engineering BoK untuk menurunkan probabilitas kegagalan sensor
-                </p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-husky-50 text-husky-950 uppercase font-bold border-b border-husky-100">
-                  <tr>
-                    <th className="p-3">Komponen Sensor / Mesin</th>
-                    <th className="p-3">Interval Rutin</th>
-                    <th className="p-3">Tanggal Rencana</th>
-                    <th className="p-3">Instruksi PM</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Aksi Realisasi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-husky-50">
-                  {pmSchedules.map((pm) => (
-                    <tr key={pm.id} className="hover:bg-husky-50">
-                      <td className="p-3 font-bold text-husky-950">{pm.komponen}</td>
-                      <td className="p-3 text-husky-800 font-mono">Tiap {pm.interval_hari} Hari</td>
-                      <td className="p-3 font-mono font-semibold text-husky-900">{pm.tanggal_rencana}</td>
-                      <td className="p-3 text-husky-800/80 text-[11px] max-w-sm">{pm.keterangan}</td>
-                      <td className="p-3">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          pm.status === 'Selesai Direalisasikan'
-                            ? 'bg-husky-100 text-husky-950 border border-husky-300'
-                            : pm.status === 'Mendekati Jadwal'
-                            ? 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse'
-                            : 'bg-husky-50 text-husky-900 border border-husky-100'
+                      <td className="py-3.5 px-4">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                          isComplete
+                            ? 'bg-[#83fd80] text-black border-[#83fd80]'
+                            : 'bg-neutral-100 text-neutral-800 border-neutral-200'
                         }`}>
-                          {pm.status}
+                          {isComplete && <Check size={12} className="inline mr-1" />}
+                          {status}
                         </span>
                       </td>
-                      <td className="p-3 text-right">
-                        {pm.status !== 'Selesai Direalisasikan' ? (
-                          <button
-                            onClick={() => {
-                              setSelectedPm(pm);
-                              setPmModalOpen(true);
-                            }}
-                            className="px-3 py-1.5 bg-husky-700 hover:bg-husky-800 text-white rounded-xl font-bold transition shadow-sm"
-                          >
-                            Input Realisasi
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-husky-700 font-semibold flex items-center justify-end gap-1">
-                            <CheckCircle2 size={14} /> Terlaksana
-                          </span>
-                        )}
-                      </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
-      {/* ---------------- MODAL CATAT TINDAKAN PERBAIKAN ---------------- */}
-      {isActionModalOpen && selectedTicket && (
-        <div className="fixed inset-0 bg-husky-950/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 space-y-4 border border-husky-100">
-            <div className="flex items-center justify-between pb-3 border-b border-husky-100">
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 rounded-xl bg-husky-100 text-husky-700 flex items-center justify-center">
-                  <Wrench size={18} />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-husky-950">Form Catat Tindakan Perbaikan</h4>
-                  <p className="text-[11px] text-husky-800/70">Tiket Downtime #{selectedTicket.id} - Mesin Husky 7</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsActionModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
+      {/* ============================================================== */}
+      {/* 3. DIAGNOSIS & REPAIR MANAGEMENT */}
+      {/* ============================================================== */}
+      {currentTab === 'repair' && (
+        <div className="bg-white rounded-2xl border border-neutral-200 p-4 sm:p-6 shadow-sm max-w-3xl mx-auto space-y-5 sm:space-y-6">
+          <div className="border-b border-neutral-100 pb-4">
+            <h3 className="text-base font-bold text-neutral-900">Form Diagnosis & Tindakan Perbaikan Teknisi</h3>
+          </div>
+
+          <form onSubmit={handleSaveDiagnosis} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                Pilih Tiket Gangguan Husky 7
+              </label>
+              <select
+                value={selectedTicket?.id || ''}
+                disabled={startingRepair}
+                onChange={(e) => {
+                  const ticketId = parseInt(e.target.value, 10);
+                  const ticket = repairableTickets.find(item => item.id === ticketId);
+                  if (ticket) {
+                    handleSelectTicket(ticket);
+                  } else {
+                    setSelectedTicket(null);
+                  }
+                }}
+                className="w-full min-h-[44px] px-3 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-bold text-neutral-900 focus:bg-white focus:ring-2 focus:ring-[#e71b40] focus:outline-none"
               >
-                <X size={18} />
-              </button>
+                <option value="">Pilih tiket yang dilaporkan atau sedang diperbaiki...</option>
+                {repairableTickets.map(t => (
+                  <option key={t.id} value={t.id}>
+                    #{t.id} - {t.varian?.nama_varian || 'Varian'} - {t.kategori?.nama || 'Sensor Mold'} ({t.penanganan?.status || 'Reported'})
+                  </option>
+                ))}
+              </select>
+              {repairableTickets.length === 0 && (
+                <p className="mt-1.5 text-xs text-neutral-500">
+                  Tidak ada tiket yang sedang menunggu atau menjalani perbaikan.
+                </p>
+              )}
+              {startingRepair && (
+                <p className="mt-1.5 text-xs text-neutral-500">
+                  Menyiapkan tiket untuk perbaikan...
+                </p>
+              )}
             </div>
 
-            <form onSubmit={handleSubmitTindakan} className="space-y-4 text-xs">
-              <div className="p-3 bg-husky-50 rounded-2xl border border-husky-100">
-                <div className="flex justify-between text-[11px] mb-1">
-                  <span className="text-husky-800/70 font-semibold">Alarm / Gejala:</span>
-                  <span className="text-red-600 font-bold">{selectedTicket.alarm?.nama_alarm || selectedTicket.penyebab}</span>
-                </div>
-                <div className="flex justify-between text-[11px]">
-                  <span className="text-husky-800/70 font-semibold">Varian Preform:</span>
-                  <span className="text-husky-950 font-bold">{selectedTicket.varian?.nama_varian || '-'}</span>
-                </div>
-              </div>
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                1. Hasil Diagnosis Pemeriksaan Lapangan
+              </label>
+              <textarea
+                rows={3}
+                value={diagnosisForm.hasil_diagnosis}
+                onChange={(e) => setDiagnosisForm({ ...diagnosisForm, hasil_diagnosis: e.target.value })}
+                placeholder="Contoh: Sinar optik emiter sensor mold terhalang debu residu PET..."
+                className="w-full p-3 bg-neutral-50 border border-neutral-200 rounded-xl text-sm text-neutral-900 focus:bg-white focus:ring-2 focus:ring-[#e71b40] focus:outline-none"
+                required
+              ></textarea>
+            </div>
 
-              <div>
-                <label className="block text-xs font-bold text-husky-900 uppercase mb-1">
-                  Komponen yang Ditangani
-                </label>
-                <select
-                  value={tindakanForm.komponen_ditangani}
-                  onChange={(e) => setTindakanForm({ ...tindakanForm, komponen_ditangani: e.target.value })}
-                  className="w-full p-2.5 bg-husky-50 border border-husky-100 rounded-xl focus:ring-2 focus:ring-husky-700 text-husky-950"
-                >
-                  <option value="Sensor Mold Part Detection">Sensor Mold Part Detection (Optik)</option>
-                  <option value="Kabel & Bracket Sensor">Kabel Fleksibel & Bracket Alignment Sensor</option>
-                  <option value="Sistem Clamping & Hidrolik">Sistem Clamping & Valve Hidrolik</option>
-                  <option value="Take-out Robot Gripper">Take-out Robot Gripper & Proximity</option>
-                  <option value="Komponen Lainnya">Komponen Lainnya</option>
-                </select>
-              </div>
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                2. Akar Masalah Teknis (Root Cause)
+              </label>
+              <input
+                type="text"
+                value={diagnosisForm.root_cause}
+                onChange={(e) => setDiagnosisForm({ ...diagnosisForm, root_cause: e.target.value })}
+                placeholder="Contoh: Degradasi lensa sensor optik M18 akibat siklus panas cetakan"
+                className="w-full min-h-[44px] px-3 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-bold text-neutral-900 focus:bg-white focus:ring-2 focus:ring-[#e71b40] focus:outline-none"
+                required
+              />
+            </div>
 
-              <div>
-                <label className="block text-xs font-bold text-husky-900 uppercase mb-1">
-                  Rincian Tindakan Perbaikan Teknis *
-                </label>
-                <textarea
-                  value={tindakanForm.tindakan}
-                  onChange={(e) => setTindakanForm({ ...tindakanForm, tindakan: e.target.value })}
-                  placeholder="Contoh: Membersihkan debu PET pada lensa sensor dengan alkohol teknis, menyetel ulang baut bracket, kalibrasi jarak deteksi 15mm..."
-                  rows={4}
-                  required
-                  className="w-full p-3 bg-husky-50 border border-husky-100 rounded-xl focus:ring-2 focus:ring-husky-700 leading-relaxed text-husky-950"
-                />
-              </div>
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                3. Tindakan Perbaikan yang Dilakukan
+              </label>
+              <textarea
+                rows={3}
+                value={diagnosisForm.tindakan_perbaikan}
+                onChange={(e) => setDiagnosisForm({ ...diagnosisForm, tindakan_perbaikan: e.target.value })}
+                placeholder="Contoh: Pembersihan lensa sensor menggunakan cairan IPA dan uji coba buka-tutup cetakan..."
+                className="w-full p-3 bg-neutral-50 border border-neutral-200 rounded-xl text-sm text-neutral-900 focus:bg-white focus:ring-2 focus:ring-[#e71b40] focus:outline-none"
+                required
+              ></textarea>
+            </div>
 
-              <div className="p-3 bg-husky-50 rounded-2xl border border-husky-100 space-y-2">
-                <label className="flex items-center space-x-2 cursor-pointer font-bold text-husky-950">
+            <div>
+              <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                4. Lampiran Foto / Dokumentasi
+              </label>
+              <div className="flex items-center gap-2">
+                <label className="flex-1 min-h-[44px] p-3 bg-neutral-50 border border-dashed border-neutral-300 rounded-xl text-sm text-neutral-600 hover:bg-neutral-100 cursor-pointer flex items-center justify-center gap-2">
+                  <Camera size={18} className="text-[#e71b40] shrink-0" />
+                  <span className="truncate">{diagnosisForm.foto_name || 'Unggah Foto Bukti'}</span>
                   <input
-                    type="checkbox"
-                    checked={tindakanForm.penggantian_part}
-                    onChange={(e) => setTindakanForm({ ...tindakanForm, penggantian_part: e.target.checked })}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files?.[0]) {
+                        setDiagnosisForm({ ...diagnosisForm, foto_name: e.target.files[0].name });
+                      }
+                    }}
                   />
-                  <span>Ada Penggantian Sparepart / Sensor Baru</span>
                 </label>
-
-                {tindakanForm.penggantian_part && (
-                  <input
-                    type="text"
-                    value={tindakanForm.nama_part_baru}
-                    onChange={(e) => setTindakanForm({ ...tindakanForm, nama_part_baru: e.target.value })}
-                    placeholder="Masukkan nama part & nomor seri (misal: Banner Optical Sensor Q4X)"
-                    className="w-full p-2 bg-white border border-husky-100 rounded-xl text-xs"
-                  />
+                {diagnosisForm.foto_name && (
+                  <button
+                    type="button"
+                    onClick={() => setDiagnosisForm({ ...diagnosisForm, foto_name: '' })}
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center text-neutral-400 hover:text-[#e71b40] rounded-xl hover:bg-neutral-100"
+                    aria-label="Hapus lampiran foto"
+                  >
+                    <X size={18} />
+                  </button>
                 )}
               </div>
-
-              <div className="flex justify-end space-x-2 pt-2 border-t border-husky-100">
-                <button
-                  type="button"
-                  onClick={() => setIsActionModalOpen(false)}
-                  className="px-4 py-2 bg-husky-50 hover:bg-husky-100 text-husky-900 rounded-xl font-bold transition"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-husky-700 hover:bg-husky-800 text-white rounded-xl font-bold shadow-md transition flex items-center space-x-1.5"
-                >
-                  <Send size={14} />
-                  <span>Selesaikan & Ajukan Verifikasi ke Operator</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ---------------- MODAL REALISASI PM ---------------- */}
-      {pmModalOpen && selectedPm && (
-        <div className="fixed inset-0 bg-husky-950/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-husky-100">
-            <div className="flex items-center justify-between pb-3 border-b border-husky-100">
-              <div>
-                <h4 className="text-sm font-bold text-husky-950">Catat Realisasi PM</h4>
-                <p className="text-[11px] text-husky-800/70">{selectedPm.komponen}</p>
-              </div>
-              <button
-                onClick={() => setPmModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X size={18} />
-              </button>
             </div>
 
-            <form onSubmit={handleSaveRealisasiPM} className="space-y-4 text-xs">
-              <div>
-                <label className="block text-xs font-bold text-husky-900 uppercase mb-1">
-                  Tanggal Realisasi
-                </label>
-                <input
-                  type="date"
-                  value={pmRealisasiForm.tanggal_realisasi}
-                  onChange={(e) => setPmRealisasiForm({ ...pmRealisasiForm, tanggal_realisasi: e.target.value })}
-                  className="w-full p-2.5 bg-husky-50 border border-husky-100 rounded-xl"
-                  required
-                />
-              </div>
+            <div className="pt-3 flex justify-end gap-3">
+              <button
+                type="submit"
+                disabled={!selectedTicket || selectedTicket.penanganan?.status !== 'Perbaikan' || startingRepair || savingDiagnosis}
+                className="w-full sm:w-auto min-h-[44px] px-6 py-3 bg-[#e71b40] hover:bg-[#be123c] text-[#fdfdff] font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Check size={18} />
+                <span>{savingDiagnosis ? 'Menyimpan...' : 'Selesai'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
-              <div>
-                <label className="block text-xs font-bold text-husky-900 uppercase mb-1">
-                  Hasil Pemeriksaan Komponen
-                </label>
-                <select
-                  value={pmRealisasiForm.hasil}
-                  onChange={(e) => setPmRealisasiForm({ ...pmRealisasiForm, hasil: e.target.value })}
-                  className="w-full p-2.5 bg-husky-50 border border-husky-100 rounded-xl"
-                >
-                  <option value="Baik & Kalibrasi OK">Baik & Kalibrasi OK</option>
-                  <option value="Pembersihan Selesai">Pembersihan & Pengencangan Selesai</option>
-                  <option value="Ada Penggantian Sparepart">Ada Penggantian Sparepart</option>
-                  <option value="Perlu Monitoring Khusus">Perlu Monitoring Khusus Shift Depan</option>
-                </select>
-              </div>
+      {/* ============================================================== */}
+      {/* 4. MAINTENANCE WORK HISTORY */}
+      {/* ============================================================== */}
+      {currentTab === 'history' && (
+        <div className="bg-white rounded-2xl border border-neutral-200 shadow-sm p-4 sm:p-6 space-y-5 sm:space-y-6">
+          <div className="border-b border-neutral-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h3 className="text-base font-bold text-neutral-900">Riwayat Pekerjaan Perbaikan</h3>
+            <div className="relative w-full sm:w-72">
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+              <input
+                type="text"
+                value={searchHistory}
+                onChange={(e) => setSearchHistory(e.target.value)}
+                placeholder="Cari tiket / tindakan..."
+                className="w-full min-h-[44px] pl-10 pr-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#e71b40]"
+              />
+            </div>
+          </div>
 
-              <div>
-                <label className="block text-xs font-bold text-husky-900 uppercase mb-1">
-                  Tindak Lanjut & Temuan Inspeksi
-                </label>
-                <textarea
-                  value={pmRealisasiForm.tindak_lanjut}
-                  onChange={(e) => setPmRealisasiForm({ ...pmRealisasiForm, tindak_lanjut: e.target.value })}
-                  placeholder="Catatan inspeksi fisik, hasil pengukuran sinyal sensor, kondisi kabel..."
-                  rows={3}
-                  className="w-full p-2.5 bg-husky-50 border border-husky-100 rounded-xl"
-                />
+          {/* Mobile Stacked Cards */}
+          <div className="md:hidden divide-y divide-neutral-100">
+            {visibleHistoryTickets.length === 0 ? (
+              <div className="py-8 text-center text-sm text-neutral-400">
+                Belum ada pekerjaan yang selesai
               </div>
+            ) : visibleHistoryTickets.map((t) => (
+              <div key={t.id} className="py-4 space-y-2.5 first:pt-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-extrabold text-[#e71b40]">#{t.id}</span>
+                      <span className="text-xs text-neutral-500">
+                        {new Date(t.waktu_mulai).toLocaleDateString('id-ID')}
+                      </span>
+                    </div>
+                    <h4 className="text-sm font-bold text-neutral-900 mt-0.5">
+                      {t.varian?.nama_varian || '17.0 GR Clear'}
+                    </h4>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-[#83fd80] text-black border border-[#83fd80] shrink-0">
+                    <Check size={12} className="inline mr-1" />
+                    Selesai
+                  </span>
+                </div>
 
-              <div className="flex justify-end space-x-2 pt-2 border-t border-husky-100">
-                <button
-                  type="button"
-                  onClick={() => setPmModalOpen(false)}
-                  className="px-4 py-2 bg-husky-50 hover:bg-husky-100 text-husky-900 rounded-xl font-bold"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-husky-700 hover:bg-husky-800 text-white rounded-xl font-bold shadow-sm"
-                >
-                  Simpan Realisasi PM
-                </button>
+                <div className="bg-[#fdfdff] rounded-xl border border-neutral-200 p-3 space-y-1.5 text-sm">
+                  <div>
+                    <span className="text-xs font-bold text-neutral-500 uppercase block">Akar Masalah</span>
+                    <p className="font-medium text-neutral-800">
+                      {t.penyebab ? sanitizeAlarmText(t.penyebab) : 'Residu PET menghalangi sensor mold'}
+                    </p>
+                  </div>
+                  <div className="pt-1 border-t border-neutral-100">
+                    <span className="text-xs font-bold text-neutral-500 uppercase block">Tindakan</span>
+                    <p className="text-neutral-700">
+                      {t.penanganan?.tindakan || 'Pembersihan sensor & realignment braket optik'}
+                    </p>
+                  </div>
+                </div>
               </div>
-            </form>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-neutral-50 border-b border-neutral-200 text-neutral-600 uppercase tracking-wider font-bold">
+                <tr>
+                  <th className="py-3 px-4">Tanggal</th>
+                  <th className="py-3 px-4">Downtime Ref</th>
+                  <th className="py-3 px-4">Varian PET</th>
+                  <th className="py-3 px-4">Akar Masalah (Root Cause)</th>
+                  <th className="py-3 px-4">Tindakan Perbaikan</th>
+                  <th className="py-3 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100">
+                {visibleHistoryTickets.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-neutral-400">
+                      Belum ada pekerjaan yang selesai
+                    </td>
+                  </tr>
+                ) : visibleHistoryTickets.map((t) => (
+                  <tr key={t.id} className="hover:bg-neutral-50 transition">
+                    <td className="py-3.5 px-4 font-medium text-neutral-600 whitespace-nowrap">
+                      {new Date(t.waktu_mulai).toLocaleDateString('id-ID')}
+                    </td>
+                    <td className="py-3.5 px-4 font-extrabold text-[#e71b40]">
+                      #{t.id}
+                    </td>
+                    <td className="py-3.5 px-4 font-bold text-neutral-900">
+                      {t.varian?.nama_varian || '17.0 GR Clear'}
+                    </td>
+                    <td className="py-3.5 px-4 font-medium text-neutral-800 max-w-xs">
+                      {t.penyebab ? sanitizeAlarmText(t.penyebab) : 'Residu PET menghalangi sensor mold'}
+                    </td>
+                    <td className="py-3.5 px-4 text-neutral-600 max-w-xs">
+                      {t.penanganan?.tindakan || 'Pembersihan sensor & realignment braket optik'}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#83fd80] text-black border border-[#83fd80]">
+                        <Check size={12} className="inline mr-1" />
+                        Selesai
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
+
+      {currentTab === 'pm' && <TeknisiPMPage />}
+
     </div>
   );
 };

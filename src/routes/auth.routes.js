@@ -8,6 +8,7 @@ router.post('/login', authController.login);
 
 // Protected route: Profile info user saat ini
 router.get('/me', authMiddleware, authController.getProfile);
+router.post('/logout', authMiddleware, authController.logout);
 
 module.exports = router;
 

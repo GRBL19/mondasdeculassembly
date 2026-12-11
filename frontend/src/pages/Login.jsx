@@ -1,31 +1,30 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Cpu, Lock, User, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Lock, User, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import logoMonitoring from '../assets/logo-monitoring.png';
 
 const Login = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogin = async (e, customUser = null, customPass = null) => {
+  const handleLogin = async (e) => {
     if (e) e.preventDefault();
     setError('');
     setLoading(true);
 
-    const u = customUser || username;
-    const p = customPass || password;
-
-    if (!u || !p) {
+    if (!username || !password) {
       setError('Username dan password wajib diisi');
       setLoading(false);
       return;
     }
 
-    const res = await login(u, p);
+    const res = await login(username, password);
     setLoading(false);
 
     if (res.success) {
@@ -35,115 +34,84 @@ const Login = () => {
     }
   };
 
-  // Quick Login untuk Pengujian 5 Peran (Disesuaikan Palet Husky)
-  const quickLogins = [
-    { role: 'Operator', user: 'operator1', label: 'Operator' },
-    { role: 'Teknisi', user: 'teknisi1', label: 'Teknisi' },
-    { role: 'SPV Produksi', user: 'spv1', label: 'SPV Produksi' },
-    { role: 'QA', user: 'qa1', label: 'QA' },
-    { role: 'Admin Sistem', user: 'admin', label: 'Admin Sistem' }
-  ];
-
   return (
-    <div className="min-h-screen bg-husky-950 flex items-center justify-center p-4 relative overflow-hidden font-sans">
-      {/* Background Decorative Gradient Rings */}
-      <div className="absolute -top-40 -right-40 w-96 h-96 rounded-full bg-husky-700/20 blur-3xl pointer-events-none"></div>
-      <div className="absolute -bottom-40 -left-40 w-96 h-96 rounded-full bg-husky-300/10 blur-3xl pointer-events-none"></div>
+    <div className="min-h-screen bg-[#141416] flex items-center justify-center p-4 sm:p-6 relative overflow-hidden font-sans">
+      {/* Background Decorative Gradient Rings Crimson & Soft Neon */}
+      <div className="absolute -top-40 -right-40 w-96 h-96 rounded-full bg-[#e71b40]/20 blur-3xl pointer-events-none"></div>
+      <div className="absolute -bottom-40 -left-40 w-96 h-96 rounded-full bg-[#83fd80]/10 blur-3xl pointer-events-none"></div>
 
-      <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl border border-husky-800/40 overflow-hidden relative z-10">
-        {/* Header Branding */}
-        <div className="bg-gradient-to-b from-husky-950 via-husky-900 to-husky-800 p-8 text-center text-white relative">
-          <div className="w-16 h-16 bg-gradient-to-tr from-husky-700 to-husky-300 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-lg shadow-husky-950/60">
-            <Cpu size={32} className="text-husky-950 stroke-[2.5]" />
+      <div className="max-w-md w-full bg-[#fdfdff] rounded-3xl shadow-2xl border border-neutral-800 overflow-hidden relative z-10">
+        {/* Header Branding Crimson */}
+        <div className="bg-gradient-to-b from-[#e71b40] to-[#c71334] p-6 sm:p-8 text-center text-[#fdfdff] relative shadow-inner">
+          <div className="w-20 h-20 bg-[#fdfdff] rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg border border-white/30 p-2.5">
+            <img src={logoMonitoring} alt="Logo Monitoring Downtime" className="w-full h-full object-contain" />
           </div>
-          <h2 className="text-xl font-bold tracking-tight text-husky-100">SISTEM MONITORING DOWNTIME</h2>
-          <p className="text-xs text-husky-300 font-semibold tracking-wider uppercase mt-1">
-            Mesin Injection Molding Husky 7
-          </p>
-          <p className="text-[11px] text-husky-300/70 mt-0.5">PT Uniplastindo Interbuana - Plant Cikarang</p>
+          <h2 className="text-xl font-bold tracking-tight text-[#fdfdff]">SISTEM MONITORING DOWNTIME</h2>
+          <p className="text-xs text-white/90 mt-1 font-medium">PT Uniplastindo Interbuana - Plant Cikarang</p>
         </div>
 
         {/* Login Form */}
-        <div className="p-8">
+        <div className="p-6 sm:p-8">
           {error && (
-            <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center space-x-2">
-              <AlertCircle size={16} className="shrink-0" />
-              <span>{error}</span>
+            <div className="mb-5 p-3.5 rounded-xl bg-white border border-[#e71b40] text-[#e71b40] text-sm flex items-center space-x-2 animate-in fade-in">
+              <AlertCircle size={18} className="shrink-0 text-[#e71b40]" />
+              <span className="font-medium">{error}</span>
             </div>
           )}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-husky-900 uppercase tracking-wider mb-1">
+              <label className="block text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-1.5">
                 Username
               </label>
               <div className="relative">
-                <User size={16} className="absolute left-3.5 top-3 text-husky-700/60" />
+                <User size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
                 <input
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Masukkan username"
-                  className="w-full pl-10 pr-4 py-2.5 bg-husky-50 border border-husky-100 rounded-xl text-xs text-husky-950 focus:bg-white focus:outline-none focus:ring-2 focus:ring-husky-700 transition"
+                  placeholder="Masukkan username Anda"
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm text-neutral-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e71b40] transition"
                   required
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-husky-900 uppercase tracking-wider mb-1">
+              <label className="block text-xs font-semibold text-neutral-700 uppercase tracking-wider mb-1.5">
                 Password
               </label>
               <div className="relative">
-                <Lock size={16} className="absolute left-3.5 top-3 text-husky-700/60" />
+                <Lock size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Masukkan password"
-                  className="w-full pl-10 pr-4 py-2.5 bg-husky-50 border border-husky-100 rounded-xl text-xs text-husky-950 focus:bg-white focus:outline-none focus:ring-2 focus:ring-husky-700 transition"
+                  autoComplete="current-password"
+                  className="w-full min-h-[44px] pl-10 pr-12 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm text-neutral-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e71b40] transition"
                   required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                  aria-pressed={showPassword}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center text-neutral-400 hover:text-neutral-600 focus:outline-none rounded-lg"
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
               </div>
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-husky-900 hover:bg-husky-800 text-husky-100 text-xs font-bold rounded-xl shadow-md transition disabled:opacity-50"
+              className="w-full min-h-[48px] py-3 bg-[#e71b40] hover:bg-[#c71334] text-[#fdfdff] text-sm font-bold rounded-xl shadow-lg transition disabled:opacity-50"
             >
               {loading ? 'Mengotentikasi...' : 'Masuk ke Sistem'}
             </button>
           </form>
-
-          {/* Quick Demo Access Bar */}
-          <div className="mt-8 pt-6 border-t border-husky-100">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-[11px] font-bold text-husky-800 uppercase tracking-wider flex items-center gap-1">
-                <ShieldCheck size={14} className="text-husky-700" /> Login Cepat (5 Peran Terkunci)
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {quickLogins.map((item) => (
-                <button
-                  key={item.role}
-                  type="button"
-                  onClick={() => {
-                    setUsername(item.user);
-                    setPassword('password123');
-                    handleLogin(null, item.user, 'password123');
-                  }}
-                  className="p-2 rounded-xl border border-husky-100 bg-husky-50 hover:bg-husky-100 text-husky-900 font-semibold text-left transition flex items-center justify-between"
-                >
-                  <span>{item.label}</span>
-                  <span className="text-[10px] text-husky-700 font-bold bg-white px-1.5 py-0.5 rounded border border-husky-300/40">1-Klik</span>
-                </button>
-              ))}
-            </div>
-            <p className="text-[10px] text-husky-700/70 text-center mt-3">
-              Satu akun otomatis terkunci pada satu peran tanpa opsi pilih role.
-            </p>
-          </div>
         </div>
       </div>
     </div>

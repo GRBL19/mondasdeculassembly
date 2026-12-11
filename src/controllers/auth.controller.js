@@ -126,8 +126,19 @@ const getProfile = async (req, res) => {
   }
 };
 
+const logout = async (req, res) => {
+  await catatLogAktivitas({
+    userId: req.user.id,
+    entitas: 'Auth',
+    aksi: 'LOGOUT',
+    keterangan: `Pengguna ${req.user.username} logout`
+  });
+  return res.status(200).json({ success: true, message: 'Logout tercatat.' });
+};
+
 module.exports = {
   login,
-  getProfile
+  getProfile,
+  logout
 };
 

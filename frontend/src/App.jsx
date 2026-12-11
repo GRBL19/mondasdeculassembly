@@ -9,8 +9,9 @@ import Login from './pages/Login';
 import OperatorPage from './pages/OperatorPage';
 import TeknisiPage from './pages/TeknisiPage';
 import DashboardSPV from './pages/DashboardSPV';
-import QaDashboard from './pages/QaDashboard';
 import AdminDashboard from './pages/AdminDashboard';
+import AdminAuditPage from './pages/AdminAuditPage';
+import QaDashboard from './pages/QaDashboard';
 
 // Root Index Redirector: Otomatis arahkan user yang sudah login ke dashboard perannya
 const RootRedirector = () => {
@@ -39,51 +40,70 @@ function App() {
 
           {/* Protected Routes didalam Main Layout */}
           <Route element={<Layout />}>
-            {/* 1. Modul Operator: Input Downtime & Checklist AM */}
+            {/* 1. Modul Operator */}
             <Route
               path="/operator"
               element={
-                <ProtectedRoute allowedRoles={['Operator', 'Admin Sistem']}>
+                <ProtectedRoute allowedRoles={['Operator', 'Admin Sistem', 'Admin']}>
                   <OperatorPage />
                 </ProtectedRoute>
               }
             />
+            {/* Backward compatibility aliases for Operator */}
+            <Route path="/operator/downtime" element={<Navigate to="/operator?tab=report" replace />} />
+            <Route path="/operator/checklist" element={<Navigate to="/operator?tab=am" replace />} />
+            <Route path="/operator/sop" element={<Navigate to="/operator?tab=report" replace />} />
 
-            {/* 2. Modul Teknisi: Penanganan Gangguan & Realisasi PM */}
+            {/* 2. Modul Teknisi */}
             <Route
               path="/teknisi"
               element={
-                <ProtectedRoute allowedRoles={['Teknisi', 'Admin Sistem']}>
+                <ProtectedRoute allowedRoles={['Teknisi', 'Admin Sistem', 'Admin']}>
                   <TeknisiPage />
                 </ProtectedRoute>
               }
             />
+            {/* Backward compatibility aliases for Teknisi */}
+            <Route path="/teknisi/tiket" element={<Navigate to="/teknisi?tab=reports" replace />} />
+            <Route path="/teknisi/pm" element={<Navigate to="/teknisi?tab=pm" replace />} />
 
-            {/* 3. Modul SPV Produksi: Executive Dashboard & Validasi Data */}
+            {/* 3. Modul Production Supervisor */}
             <Route
               path="/spv"
               element={
-                <ProtectedRoute allowedRoles={['SPV Produksi', 'Admin Sistem']}>
+                <ProtectedRoute allowedRoles={['Production Supervisor', 'SPV Produksi', 'Admin Sistem', 'Admin']}>
                   <DashboardSPV />
                 </ProtectedRoute>
               }
             />
+            {/* Backward compatibility aliases for SPV */}
+            <Route path="/spv/dashboard" element={<Navigate to="/spv?tab=overview" replace />} />
+            <Route path="/spv/validasi" element={<Navigate to="/spv?tab=cause" replace />} />
+            <Route path="/spv/maintenance" element={<Navigate to="/spv?tab=monitoring" replace />} />
 
-            {/* 4. Modul QA: Laporan & Ekspor Data */}
+            {/* 4. Modul QC Inspector */}
             <Route
               path="/qa"
               element={
-                <ProtectedRoute allowedRoles={['QA', 'Admin Sistem']}>
+                <ProtectedRoute allowedRoles={['QC Inspector', 'QA', 'Admin Sistem', 'Admin']}>
                   <QaDashboard />
                 </ProtectedRoute>
               }
             />
 
-            {/* 5. Modul Admin Sistem: Kelola User, Master Data & Impor */}
+            {/* 5. Modul Admin Sistem */}
             <Route
               path="/admin"
               element={
-                <ProtectedRoute allowedRoles={['Admin Sistem']}>
+                <ProtectedRoute allowedRoles={['Admin Sistem', 'Admin']}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/audit"
+              element={
+                <ProtectedRoute allowedRoles={['Admin Sistem', 'Admin']}>
                   <AdminDashboard />
                 </ProtectedRoute>
               }
@@ -99,4 +119,3 @@ function App() {
 }
 
 export default App;
-

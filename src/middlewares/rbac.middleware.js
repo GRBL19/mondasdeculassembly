@@ -1,11 +1,10 @@
 /**
  * RBAC (Role-Based Access Control) Middleware
- * Mengunci akses endpoint berdasarkan 5 peran sistem:
+ * Mengunci akses endpoint berdasarkan 4 peran sistem:
  * 1. Operator
  * 2. Teknisi
  * 3. SPV Produksi
- * 4. QA
- * 5. Admin Sistem
+ * 4. Admin Sistem
  *
  * Contoh penggunaan:
  * router.post('/downtime', authMiddleware, authorizeRoles('Operator', 'Admin Sistem'), downtimeController.create);

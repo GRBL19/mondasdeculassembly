@@ -1,135 +1,156 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import logoMonitoring from '../assets/logo-monitoring.png';
 import {
-  Clock,
+  AlertOctagon,
+  History,
   Wrench,
   BarChart3,
+  PieChart,
+  Layers,
+  Clock,
+  CheckCircle2,
+  ListFilter,
   FileSpreadsheet,
-  Settings,
-  ClipboardCheck,
-  AlertOctagon,
+  Users,
+  Database,
   ShieldCheck,
-  Cpu,
-  Layers
+  ClipboardCheck,
+  CalendarDays,
+  X
 } from 'lucide-react';
 
-const Sidebar = () => {
+const Sidebar = ({ isOpen = false, onClose }) => {
   const { user } = useAuth();
+  const location = useLocation();
   const currentRole = user?.role;
 
-  // Navigasi menu disesuaikan dengan 5 peran
-  const menuConfig = [
-    {
-      role: 'Operator',
+  // Normalisasi role jika masih SPV Produksi atau QA
+  const effectiveRole =
+    currentRole === 'SPV Produksi' ? 'Production Supervisor' :
+    currentRole === 'QA' ? 'QC Inspector' :
+    currentRole;
+
+  // Navigasi menu disesuaikan dengan aturan peran
+  const menuConfig = {
+    'Operator': {
       items: [
-        { label: 'Catat Downtime', path: '/operator', icon: AlertOctagon, desc: 'Input downtime & alarm' },
-        { label: 'Checklist AM Sensor', path: '/operator#am', icon: ClipboardCheck, desc: 'Pemeriksaan dasar sensor' },
+        { label: 'Lapor Downtime', path: '/operator?tab=report', icon: AlertOctagon, tab: 'report', highlight: true },
+        { label: 'Riwayat Laporan', path: '/operator?tab=history', icon: History, tab: 'history' },
+        { label: 'Status Maintenance', path: '/operator?tab=maintenance', icon: Wrench, tab: 'maintenance' },
+        { label: 'Autonomous Maintenance', path: '/operator?tab=am', icon: ClipboardCheck, tab: 'am' },
       ]
     },
-    {
-      role: 'Teknisi',
+    'Production Supervisor': {
       items: [
-        { label: 'Penanganan Gangguan', path: '/teknisi', icon: Wrench, desc: 'Eskalasi & perbaikan' },
-        { label: 'Realisasi PM', path: '/teknisi#pm', icon: Clock, desc: 'Preventive maintenance' },
+        { label: 'Production Overview', path: '/spv', icon: BarChart3, tab: 'overview' },
+        { label: 'Analisis Penyebab', path: '/spv?tab=cause', icon: PieChart, tab: 'cause' },
+        { label: 'Analisis Varian', path: '/spv?tab=variant', icon: Layers, tab: 'variant' },
+        { label: 'Performa Shift', path: '/spv?tab=shift', icon: Clock, tab: 'shift' },
+        { label: 'Follow-Up Monitoring', path: '/spv?tab=monitoring', icon: CheckCircle2, tab: 'monitoring' },
       ]
     },
-    {
-      role: 'SPV Produksi',
+    'Teknisi': {
       items: [
-        { label: 'Executive Dashboard', path: '/spv', icon: BarChart3, desc: 'OEE & downtime monitoring' },
-        { label: 'Validasi Data Anomali', path: '/spv#validasi', icon: ShieldCheck, desc: 'Verifikasi catatan data' },
+        { label: 'Laporan Masuk', path: '/teknisi?tab=reports', icon: ListFilter, tab: 'reports', highlight: true },
+        { label: 'Diagnosis & Perbaikan', path: '/teknisi?tab=repair', icon: Wrench, tab: 'repair' },
+        { label: 'Riwayat Pekerjaan', path: '/teknisi?tab=history', icon: History, tab: 'history' },
+        { label: 'Preventive Maintenance', path: '/teknisi?tab=pm', icon: CalendarDays, tab: 'pm' },
       ]
     },
-    {
-      role: 'QA',
+    'QC Inspector': {
       items: [
-        { label: 'Laporan & Ekspor Data', path: '/qa', icon: FileSpreadsheet, desc: 'Laporan downtime OEE' },
+        { label: 'Quality Overview', path: '/qa?tab=overview', icon: BarChart3, tab: 'overview' },
+        { label: 'Defect Analysis', path: '/qa?tab=defect', icon: PieChart, tab: 'defect' },
+        { label: 'Monitoring Varian Preform', path: '/qa?tab=variants', icon: Layers, tab: 'variants' },
+        { label: 'Inspeksi Pasca-Downtime', path: '/qa?tab=form', icon: ClipboardCheck, tab: 'form', highlight: true },
+        { label: 'Riwayat & Status Mutu', path: '/qa?tab=history', icon: History, tab: 'history' },
       ]
     },
-    {
-      role: 'Admin Sistem',
+    'Admin Sistem': {
       items: [
-        { label: 'Kelola Master & User', path: '/admin', icon: Settings, desc: 'User, varian, alarm & mesin' },
+        { label: 'Manajemen Pengguna (RBAC)', path: '/admin?tab=users', icon: Users, tab: 'users' },
+        { label: 'Master Data Husky 7', path: '/admin?tab=master', icon: Database, tab: 'master' },
+        { label: 'Master Maintenance', path: '/admin?tab=maintenance', icon: ClipboardCheck, tab: 'maintenance' },
+        { label: 'Data Downtime & Audit', path: '/admin?tab=downtime', icon: FileSpreadsheet, tab: 'downtime' },
+        { label: 'Audit Trail & Keamanan', path: '/admin/audit', icon: ShieldCheck, tab: 'audit' },
       ]
     }
-  ];
+  };
+
+  const currentRoleConfig = menuConfig[effectiveRole] || menuConfig['Operator'];
+
+  // Cek apakah item aktif berdasarkan pathname dan search query
+  const isItemActive = (item) => {
+    const searchParams = new URLSearchParams(location.search);
+    const defaultTabs = { '/operator': 'report', '/teknisi': 'reports', '/admin': 'users' };
+    const activeTab = searchParams.get('tab') || defaultTabs[location.pathname] || 'overview';
+
+    if (item.path.includes('?tab=')) {
+      return location.pathname === item.path.split('?')[0] && activeTab === item.tab;
+    }
+    if (item.path === '/admin/audit') {
+      return location.pathname === '/admin/audit';
+    }
+    return location.pathname === item.path && activeTab === 'overview';
+  };
 
   return (
-    <aside className="w-64 bg-husky-950 text-husky-100 flex flex-col shrink-0 border-r border-husky-800 select-none font-sans">
+    <aside
+      className={`fixed inset-y-0 left-0 z-50 w-72 sm:w-64 bg-[#141416] text-[#fdfdff] flex flex-col shrink-0 border-r border-[#202024] select-none font-sans transform transition-transform duration-200 ease-out lg:static lg:w-64 lg:translate-x-0 ${
+        isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+      }`}
+      aria-label="Navigasi Utama"
+    >
       {/* Brand Header */}
-      <div className="p-5 border-b border-husky-800 flex items-center space-x-3 bg-husky-900/50">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-husky-700 to-husky-300 flex items-center justify-center text-husky-950 shadow-md">
-          <Cpu size={22} className="stroke-[2.5]" />
+      <div className="p-4 sm:p-5 border-b border-[#202024] flex items-center justify-between gap-2 bg-[#141416]">
+        <div className="flex items-center space-x-3 min-w-0">
+          <div className="w-10 h-10 rounded-2xl bg-[#fdfdff] flex items-center justify-center shadow-md p-1.5 border border-white/20 shrink-0">
+            <img src={logoMonitoring} alt="Logo Husky 7 Monitor" className="w-full h-full object-contain" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="font-bold text-[#fdfdff] text-sm tracking-tight leading-tight truncate">
+              HUSKY 7 MONITOR
+            </h1>
+            <p className="text-[11px] text-neutral-400 uppercase tracking-wider font-semibold truncate">PT Uniplastindo Interbuana</p>
+          </div>
         </div>
-        <div>
-          <h1 className="font-bold text-husky-100 text-sm tracking-tight leading-tight">HUSKY 7 MONITOR</h1>
-          <p className="text-[10px] text-husky-300 uppercase tracking-wider font-semibold">PT Uniplastindo Interbuana</p>
-        </div>
+
+        {/* Tombol Tutup Drawer Mobile */}
+        <button
+          type="button"
+          onClick={onClose}
+          className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-neutral-400 hover:text-[#fdfdff] hover:bg-[#202026] transition shrink-0"
+          aria-label="Tutup menu navigasi"
+        >
+          <X size={20} />
+        </button>
       </div>
 
       {/* Role Navigation */}
-      <div className="flex-1 py-4 px-3 space-y-6 overflow-y-auto">
-        <div>
-          <div className="px-3 mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-husky-300/80">
-              Peran: {currentRole}
-            </span>
-          </div>
-
-          <div className="space-y-1">
-            {menuConfig
-              .find(m => m.role === currentRole)?.items.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink
-                    key={item.label}
-                    to={item.path}
-                    className={({ isActive }) =>
-                      `flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs font-medium transition ${
-                        isActive
-                          ? 'bg-husky-700 text-white font-bold shadow-md shadow-husky-950/40'
-                          : 'text-husky-100/90 hover:bg-husky-800 hover:text-white'
-                      }`
-                    }
-                  >
-                    <Icon size={18} />
-                    <div className="flex-1">
-                      <p className="leading-tight">{item.label}</p>
-                      <p className="text-[10px] text-husky-300 opacity-80">{item.desc}</p>
-                    </div>
-                  </NavLink>
-                );
-              })}
-          </div>
+      <div className="flex-1 py-4 px-3 space-y-1.5 overflow-y-auto">
+        <div className="space-y-1.5">
+          {currentRoleConfig.items.map((item) => {
+            const Icon = item.icon;
+            const active = isItemActive(item);
+            return (
+              <NavLink
+                key={item.label}
+                to={item.path}
+                onClick={() => onClose?.()}
+                className={`flex items-center space-x-3 px-3.5 py-3 lg:py-2.5 min-h-[44px] rounded-xl text-sm lg:text-xs font-semibold transition ${
+                  active
+                    ? 'bg-[#e71b40] text-[#fdfdff] shadow-md'
+                    : 'text-[#fdfdff] hover:bg-[#202026]'
+                } ${item.highlight && !active ? 'border border-[#e71b40] text-[#fdfdff]' : ''}`}
+              >
+                <Icon size={18} className={active ? 'text-[#fdfdff]' : item.highlight ? 'text-[#e71b40]' : 'text-neutral-400'} />
+                <span className="leading-tight flex-1">{item.label}</span>
+              </NavLink>
+            );
+          })}
         </div>
-
-        {/* Info Standar Keteknikan ISO */}
-        <div className="pt-4 border-t border-husky-800/80 px-3">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-husky-300/70 block mb-2">
-            Standar Acuan Sistem
-          </span>
-          <div className="space-y-1.5 text-[11px] text-husky-100/80">
-            <div className="flex items-center space-x-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-husky-300"></span>
-              <span>ISO 22400-2 (KPI OEE)</span>
-            </div>
-            <div className="flex items-center space-x-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-husky-100"></span>
-              <span>Target Efisiensi: 92%</span>
-            </div>
-            <div className="flex items-center space-x-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-husky-300"></span>
-              <span>BPMN 2.0 Penanganan</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Footer Info */}
-      <div className="p-4 border-t border-husky-800 bg-husky-950 text-[11px] text-husky-300 text-center">
-        <p className="font-semibold text-husky-100">Decul Assembly © 2026</p>
-        <p className="text-[10px] text-husky-300/80">Teknik Industri - Telkom University</p>
       </div>
     </aside>
   );

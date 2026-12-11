@@ -4,11 +4,14 @@ import api from '../api/client';
 const AuthContext = createContext(null);
 
 export const ROLE_HOME_MAP = {
-  'Operator': '/operator',
-  'Teknisi': '/teknisi',
+  'Operator': '/operator?tab=report',
+  'Teknisi': '/teknisi?tab=reports',
+  'Production Supervisor': '/spv',
   'SPV Produksi': '/spv',
-  'QA': '/qa',
-  'Admin Sistem': '/admin'
+  'QC Inspector': '/qa?tab=overview',
+  'QA': '/qa?tab=overview',
+  'Admin Sistem': '/admin',
+  'Admin': '/admin'
 };
 
 export const AuthProvider = ({ children }) => {
@@ -24,7 +27,10 @@ export const AuthProvider = ({ children }) => {
     if (savedToken && savedUser) {
       try {
         setToken(savedToken);
-        setUser(JSON.parse(savedUser));
+        const parsed = JSON.parse(savedUser);
+        // Normalisasi nama role jika masih versi lama di cache browser
+        if (parsed.role === 'SPV Produksi') parsed.role = 'Production Supervisor';
+        setUser(parsed);
       } catch (e) {
         console.error('Error parse user cache:', e);
         localStorage.removeItem('husky7_token');
@@ -43,6 +49,8 @@ export const AuthProvider = ({ children }) => {
       const response = await api.post('/auth/login', { username, password });
       const { token: receivedToken, user: receivedUser } = response.data.data;
 
+      // Normalisasi role name untuk kesesuaian spesifikasi
+      if (receivedUser.role === 'SPV Produksi') receivedUser.role = 'Production Supervisor';
       setToken(receivedToken);
       setUser(receivedUser);
 
@@ -61,11 +69,18 @@ export const AuthProvider = ({ children }) => {
   /**
    * Logout Handler
    */
-  const logout = () => {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('husky7_token');
-    localStorage.removeItem('husky7_user');
+  const logout = async () => {
+    try {
+      if (token) await api.post('/auth/logout');
+    } catch (error) {
+      console.error('Gagal mencatat logout:', error);
+    } finally {
+      setUser(null);
+      setToken(null);
+      localStorage.removeItem('husky7_token');
+      localStorage.removeItem('husky7_user');
+      window.location.href = '/login';
+    }
   };
 
   return (
@@ -82,4 +97,3 @@ export const useAuth = () => {
   }
   return context;
 };
-

@@ -141,6 +141,13 @@ const createDowntime = async (req, res) => {
       });
     }
 
+    if (req.user.role === 'Operator' && waktu_selesai) {
+      return res.status(403).json({
+        success: false,
+        message: 'Operator hanya dapat melaporkan downtime; penyelesaian dilakukan oleh teknisi'
+      });
+    }
+
     const tMulai = new Date(waktu_mulai);
     let tSelesai = waktu_selesai ? new Date(waktu_selesai) : null;
     let durasiMenit = null;

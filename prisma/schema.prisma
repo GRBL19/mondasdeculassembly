@@ -11,11 +11,11 @@ generator client {
 }
 
 // ---------------------------------------------
-// 1. ROLE & USER (RBAC 5 Peran)
+// 1. ROLE & USER (RBAC 4 Peran)
 // ---------------------------------------------
 model Role {
   id        Int      @id @default(autoincrement())
-  nama_role String   @unique @db.VarChar(50) // Operator, Teknisi, SPV Produksi, QA, Admin Sistem
+  nama_role String   @unique @db.VarChar(50) // Operator, Teknisi, Production Supervisor, Admin Sistem
   users     User[]
 
   @@map("roles")
@@ -123,7 +123,7 @@ model Penanganan {
   id                     Int       @id @default(autoincrement())
   downtime_id            Int       @unique
   teknisi_id             Int?
-  // Alur status: Dilaporkan -> Pemeriksaan Awal -> Dieskalasi -> Perbaikan -> Verifikasi -> Ditutup
+  // Alur tiket: Dilaporkan -> Perbaikan -> Ditutup
   status                 String    @default("Dilaporkan") @db.VarChar(50)
   waktu_eskalasi         DateTime?
   waktu_perbaikan_mulai  DateTime?
@@ -163,8 +163,8 @@ model ChecklistAM {
   mesin_id    Int
   operator_id Int
   waktu       DateTime  @default(now())
-  jenis       String    @db.VarChar(50) // Harian Sebelum Start / Pergantian Shift
-  status      String    @default("OK") @db.VarChar(30) // OK / NOK / Perlu Tindakan
+  jenis       String    @db.VarChar(50) // Shift 1 / Shift 2 / Shift 3
+  status      String    @default("OK") @db.VarChar(30) // OK / Perlu Tindak Lanjut
   catatan     String?   @db.Text
   items       ItemAM[]
 
@@ -172,6 +172,17 @@ model ChecklistAM {
   operator    User      @relation("OperatorChecklistAM", fields: [operator_id], references: [id])
 
   @@map("checklist_am")
+}
+
+model MasterItemAM {
+  id         Int      @id @default(autoincrement())
+  butir      String   @unique @db.VarChar(100)
+  deskripsi  String?  @db.VarChar(255)
+  aktif      Boolean  @default(true)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("master_item_am")
 }
 
 model ItemAM {
@@ -210,6 +221,7 @@ model RealisasiPM {
   tanggal_realisasi DateTime  @db.Date
   hasil             String    @db.VarChar(50) // Baik / Ada Penggantian / Perlu Monitoring
   tindak_lanjut     String?   @db.Text
+  komponen_diganti  String?   @db.Text
 
   jadwal            JadwalPM  @relation(fields: [jadwal_id], references: [id], onDelete: Cascade)
   teknisi           User      @relation("TeknisiRealisasiPM", fields: [teknisi_id], references: [id])
